@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unwitnessed</title>
+<meta name="claude:search" content="A 3D stealth game in three.js. Giant red eyes sweep searchlights across an abyss; wherever they are not looking, the player can walk on empty air, and in the light physics returns and she falls. Twelve levels of moving shadows, stone islands and a blink power, in red, black and white. Also: light and shadow puzzle, platformer, philosophy of magic and evidence.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..700&family=Big+Shoulders+Display:wght@700..900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fff4f2;--dim:#d5b8b4;--red:#ff2b1f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);font:17px/1.45 Archivo,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,.num{font-family:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;font-weight:900;line-height:.95;margin:0}
+button{font:600 17px/1.2 Archivo,system-ui,sans-serif;min-height:46px;padding:10px 20px;border:1px solid var(--red);border-radius:3px;background:rgba(0,0,0,.7);color:var(--ink);cursor:pointer}
+button:hover{background:#3b0704}button.p{background:var(--red);color:#000;font-size:20px;padding-inline:34px}button.p:hover{background:#ff7a70}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="gl" tabindex="0" aria-label="Game view. Move with the arrow keys or W A S D. Press space to make every eye blink."></canvas>
+
+<style>
+.scr{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,64px);overflow:auto;background:linear-gradient(90deg,rgba(0,0,0,.82),rgba(0,0,0,.3) 60%,transparent)}
+.scr>div{max-width:560px;margin-top:auto}
+.scr h1{font-size:clamp(52px,12vw,148px)}.scr h2{font-size:clamp(42px,7vw,80px)}
+.scr p{margin:14px 0 0;max-width:34em;text-shadow:0 0 8px #000}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px;align-items:center}
+#lv{gap:6px;margin-top:16px;max-width:320px}#lv button{width:46px;padding:0}#lv button.on{background:#fff;color:#000;border-color:#fff}
+.keys{font-size:15px;color:var(--dim)}
+.stats{display:flex;gap:36px;margin-top:20px}.stats .num{font-size:clamp(54px,8vw,92px)}.stats span{display:block;font-size:15px;color:var(--dim)}
+</style>
+<section class="scr" id="menu"><div>
+<h1>Unwitnessed</h1>
+<p>In this world, magic is real. You can walk on empty air, but only while nobody is looking. Under a red gaze the ordinary laws come back, and so does gravity.</p>
+<div class="btns"><button class="p" id="play">Play</button><button id="mute1">Sound on</button></div>
+<div class="btns" id="lv" aria-label="Choose a level"></div>
+<p class="keys" id="keys">Move with W A S D or the arrow keys. Space makes every eye blink. Esc pauses.</p>
+</div></section>
+
+<section class="scr" id="pause" hidden><div>
+<h2>Paused</h2>
+<div class="btns"><button class="p" id="resume">Resume</button><button id="restart">Restart level</button><button id="quit">Menu</button><button id="mute2">Sound on</button></div>
+</div></section>
+
+<section class="scr" id="end" hidden><div>
+<h2>Nobody saw a thing</h2>
+<div class="stats"><div><b class="num" id="es">0</b><span>steps on nothing</span></div><div><b class="num">0</b><span>witnessed</span></div><div><b class="num" id="ef">0</b><span>falls</span></div></div>
+<p>So was the magic real? Here, yes. You did it. But it failed every time anyone looked, so no one in this world has a reason to believe you.</p>
+<p>That is the trouble with magic that vanishes under testing. It is possible, it can't be ruled out, and it looks exactly like magic that isn't there.</p>
+<div class="btns"><button class="p" id="again">Play again</button></div>
+</div></section>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;padding:18px max(18px,2vw)}
+#hud .top{display:flex;justify-content:space-between;gap:16px;align-items:start}
+#ln{font-size:clamp(24px,3vw,34px);text-shadow:0 0 10px #000}
+#say{position:absolute;left:0;right:0;bottom:30px;margin:auto;max-width:min(640px,calc(100% - 420px));text-align:center;font-size:clamp(18px,2.1vw,24px);font-weight:600;padding:0 24px;text-shadow:0 0 6px #000,0 0 16px #000;opacity:0;transition:opacity .4s}
+#say.on{opacity:1}
+.st{text-align:right;font-size:14px;color:var(--dim);line-height:1.25;text-shadow:0 0 6px #000}.st .num{display:block;font-size:44px;color:#fff}
+#pz{pointer-events:auto;min-height:44px;width:44px;padding:0;margin-left:14px}
+.right{display:flex;align-items:start}
+#bl{position:absolute;right:max(18px,2vw);bottom:24px;pointer-events:auto;border-radius:50px;padding:12px 22px;display:flex;gap:12px;align-items:center}
+#bl i{width:12px;height:12px;border-radius:50%;border:1.5px solid #fff}#bl i.f{background:#fff;box-shadow:0 0 10px #fff}
+#joy{position:fixed;width:112px;height:112px;margin:-56px;border:1.5px solid rgba(255,255,255,.35);border-radius:50%;pointer-events:none}
+#joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,255,255,.75)}
+@media(max-width:820px){#say{max-width:none;bottom:112px}}
+@media(pointer:coarse){#bl{min-height:72px;padding-inline:28px;font-size:19px}}
+</style>
+<div id="hud" hidden>
+<div class="top"><h2 id="ln"></h2><div class="right"><div class="st"><b class="num" id="sc">0</b>steps on nothing</div><button id="pz" aria-label="Pause">II</button></div></div>
+<div id="say" aria-live="polite"></div>
+<button id="bl"><span>Blink</span><i></i><i></i><i></i></button>
+</div>
+<div id="joy" hidden><i></i></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), calm=matchMedia('(prefers-reduced-motion:reduce)').matches, touch=matchMedia('(pointer:coarse)').matches;
+const {sin,cos,abs,min,max,hypot,PI,exp,floor,random}=Math, clamp=(v,a,b)=>min(b,max(a,v)), mix=(a,b,t)=>a+(b-a)*t, ease=t=>t*t*(3-2*t);
+if(touch)$('keys').textContent='Drag anywhere to move. Tap Blink to make every eye close.';
+
+/* ================= Levels =================
+   stone  [x,z,halfWidth,halfDepth]            solid whether or not it is watched
+   pillar [x,z,hw,hd,height,axis,amp,speed,phase]   casts shade; may slide
+   eye    p position, r beam radius at its first aim, a/b sweep ends, w speed, track chase speed        */
+const WIDE=9;
+const LEVELS=[
+ {name:'Nobody is looking', say:'Red is watched. Where it is black, walk on nothing.', goal:[0,-28],
+  stones:[[0,0,3,2.5]], pillars:[[-7.6,-5,.8,.8,3.5],[7.6,-21,.8,.8,5]],
+  eyes:[{p:[-5,13,-30],a:[-4.4,-13],r:4.6}], shards:[[6,-14]]},
+ {name:'Keep moving', say:'The gaze moves. Wait on stone, or stand in a shadow.', goal:[0,-38],
+  stones:[[0,0,3,2.5],[0,-19,2.2,1.6]], pillars:[[-3.6,-11,1,1,4.5],[4,-27.5,1,1,4.5]],
+  eyes:[{p:[0,11,-32],a:[-7,-11],b:[7,-11],r:4,w:.8},{p:[0,11,-48],a:[7,-28.5],b:[-7,-28.5],r:4,w:1}], shards:[[-7,-13],[7,-29]]},
+ {name:'Borrowed shade', say:'Something is always hiding something. Walk in its shadow.', goal:[0,-42],
+  stones:[[0,0,3,2.5],[-5,-20,1.6,1.6]], pillars:[[5.5,-20,.9,1.6,6,'z',12.5,.3,-1.4]],
+  eyes:[{p:[21,10,-21],a:[0,-21],r:15}], shards:[[-7.5,-14],[1,-30]]},
+ {name:'Two opinions', say:'They look from different sides. Neither sees everything.', goal:[0,-50],
+  stones:[[0,0,3,2.5],[0,-24,2.5,1.6]], pillars:[[5.5,-12,.9,1.5,6,'z',8.5,.44,-1.4],[-5.5,-37,.9,1.5,6,'z',9.5,.42,1.2]],
+  eyes:[{p:[21,10,-12.5],a:[0,-12.5],r:10},{p:[-21,10,-37],a:[0,-37],r:10.5},{p:[0,12,-62],a:[-6,-37],b:[6,-37],r:2.4,w:.8}], shards:[[-6,-12],[7,-37]]},
+ {name:'It has noticed you', say:'This one follows you. Break its line of sight.', goal:[0,-46],
+  stones:[[0,0,3,2.5],[-5.5,-17,1.4,1.4],[5.5,-31,1.4,1.4]],
+  pillars:[[-3,-8,1.1,1,5],[4,-13,1.1,1,5],[-.5,-21,1.2,1,5],[6.5,-24,1.1,1,5],[-5.5,-29,1.2,1,5],[1,-36,1.2,1,5]],
+  eyes:[{p:[0,12,-54],a:[0,-16],r:3,track:3.5}], shards:[[8,-15],[-8,-26],[7.5,-38]]},
+ {name:'Everyone', say:'All of them, now.', goal:[0,-74], finale:-49,
+  stones:[[0,0,3,2.5],[-3,-26,2.4,1.5],[0,-59,1.3,13]],
+  pillars:[[5.5,-13,.9,1.6,6,'z',9.5,.4,-1.4],[-5,-33,1.1,1,5],[4,-38,1.1,1,5],[-1.5,-42,1.1,1,5]],
+  eyes:[{p:[21,10,-13],a:[0,-13],r:10.5},{p:[-15,12,-60],a:[0,-36],r:2.6,track:3.3,from:-27.4},{p:[14,12,-58],a:[7,-37],b:[-7,-35],r:2.8,w:.75},{p:[0,20,-67],a:[0,-60.5],r:10.5}], shards:[[-7,-12],[7.5,-31],[-7.5,-40]]},
+ {name:'Blind spot', say:'Shadows move sideways too. Stay behind the wall.', goal:[0,-56],
+  stones:[[0,0,3,2.5],[0,-28,2.4,1.8]],
+  pillars:[[0,-11,1.6,.9,6,'x',5.2,.48,0],[0,-23.5,1.7,.9,6,'x',4.8,.45,2.6],[0,-38,1.6,.9,6,'x',5.2,.52,.8],[0,-50.5,1.7,.9,6,'x',4.8,.48,3.5]],
+  eyes:[{p:[0,10,-34],a:[0,-13],r:10.5},{p:[0,10,-62],a:[0,-41],r:10.5},{p:[-15,12,-56],a:[6,-36],b:[-6,-46],r:2.5,w:.68}], shards:[[-7,-16],[7,-20],[7,-43]]},
+ {name:'Second glance', say:'It tracks what it sees. Lead its gaze away, then slip past.', goal:[0,-60],
+  stones:[[0,0,3,2.5],[0,-30,2.2,1.5],[-5.5,-48,1.5,1.4]],
+  pillars:[[-3.5,-9,1.1,1,5],[4,-15,1.1,1,5],[-2,-22,1.1,1,5],[-3.5,-37,1.1,1,5],[0,-43,1.5,.9,5.5,'x',5,.52,1.1],[3.5,-52,1.1,1,5]],
+  eyes:[{p:[-12,12,-38],a:[0,-13],r:2.8,track:3.4,to:-29},{p:[13,12,-32],a:[-6,-10],b:[6,-22],r:2.5,w:.68},{p:[12,12,-68],a:[0,-42],r:2.8,track:3.6,from:-31.5}], shards:[[7.5,-13],[-7.5,-24],[7.5,-47]]},
+ {name:'Shifting testimony', say:'The light is steady. The cover is not.', goal:[0,-64],
+  stones:[[0,0,3,2.5],[-4.5,-16,1.6,1.5],[0,-32,2.3,1.5],[4.5,-48,1.6,1.5]],
+  pillars:[[5.5,-10,.9,1.6,6,'z',5.5,.5,-1.2],[5.5,-23,.9,1.6,6,'z',5.5,.5,1.8],[-5.5,-41,.9,1.6,6,'z',5.5,.48,-1.2],[-5.5,-54,.9,1.6,6,'z',5.5,.48,1.8]],
+  eyes:[{p:[21,10,-16],a:[0,-16],r:13},{p:[-21,10,-48],a:[0,-48],r:13},{p:[0,12,-72],a:[-6.5,-45],b:[6.5,-51],r:2.5,w:.82}], shards:[[-7.5,-10],[-7.5,-24],[7.5,-42],[7.5,-55]]},
+ {name:'Cross-examination', say:'Two beams cross in the dark. Step into the gap between.', goal:[0,-68],
+  stones:[[0,0,3,2.5],[4.5,-17,1.6,1.5],[0,-34,2.4,1.5],[-4.5,-54,1.6,1.5]],
+  pillars:[[-3,-11,1.1,1,5],[2.5,-23,1.1,1,5],[-5,-28,1.1,1,5],[3.5,-41,1.1,1,5],[0,-47.5,1.5,.9,5.5,'x',5.2,.58,.5],[2.5,-60,1.1,1,5]],
+  eyes:[{p:[-14,12,-42],a:[-6,-8],b:[6,-26],r:2.9,w:.78},{p:[14,12,-42],a:[6,-8],b:[-6,-26],r:2.9,w:.92},{p:[-14,12,-76],a:[-6.5,-42],b:[6.5,-58],r:2.7,w:.86},{p:[12,12,-78],a:[0,-48],r:2.8,track:3.7,from:-35.5}], shards:[[-7.5,-16],[7.5,-27],[7.5,-43],[-7.5,-60]]},
+ {name:'No alibi', say:'Nowhere stays dark for long. Trust the pace, not the stillness.', goal:[0,-76],
+  stones:[[0,0,3,2.5],[-2.5,-25,2.2,1.5],[2.5,-50,2.2,1.5]],
+  pillars:[[5.5,-13,.9,1.6,6,'z',8.5,.5,-1.4],[0,-33,1.5,.9,5.5,'x',5.2,.6,0],[-5,-38,1.1,1,5],[5,-38,1.1,1,5],[0,-43,1.5,.9,5.5,'x',5.2,.58,3.1],[-5.5,-63,.9,1.6,6,'z',9,.48,1.2]],
+  eyes:[{p:[21,10,-13],a:[0,-13],r:11},{p:[0,12,-62],a:[0,-36],r:2.8,track:3.8,from:-26.5,to:-49},{p:[-21,10,-63],a:[0,-63],r:11},{p:[14,12,-84],a:[6.5,-60],b:[-6.5,-66],r:2.5,w:.84}], shards:[[-7.5,-12],[7.5,-36],[-7.5,-43],[7.5,-63]]},
+ {name:'Burden of proof', say:'Every eye in the dark. Make them blink, or give them nothing to see.', goal:[0,-84], finale:-60, finaleSay:'Every eye is open now. Walk across on stone, and leave them wondering.',
+  stones:[[0,0,3,2.5],[3,-28,2.2,1.5],[-4.5,-43,1.5,1.5],[0,-70,1.3,14]],
+  pillars:[[-5.5,-14,.9,1.6,6,'z',9.5,.52,1.2],[0,-36,1.5,.9,5.5,'x',5.2,.62,.4],[4.5,-42,1.1,1,5],[0,-48,1.5,.9,5.5,'x',5.2,.6,3.4],[-4.5,-52,1.1,1,5],[3,-53,1.1,1,5]],
+  eyes:[{p:[-21,10,-14],a:[0,-14],r:11.5},{p:[-12,12,-68],a:[0,-40],r:2.8,track:3.9,from:-29.5,to:-56},{p:[15,12,-66],a:[-7,-41],b:[7,-47],r:2.7,w:.92},{p:[0,22,-76],a:[0,-70],r:12}], shards:[[7.5,-13],[7.5,-38],[-7.5,-49],[7,-54]]}
+];
+
+/* ================= Rules, shared by play and by picture ================= */
+let L=LEVELS[0], eyes=[], boxes=[], stones=[], shards=[], T=0;
+function setup(i){
+  L=LEVELS[i]; T=0;
+  stones=[...L.stones,[L.goal[0],L.goal[1],3,2.5]];
+  boxes=L.pillars.map(p=>({x:p[0],z:p[1],hw:p[2],hd:p[3],h:p[4],ax:p[5],amp:p[6]||0,w:p[7]||0,ph:p[8]||0,cx:p[0],cz:p[1]}));
+  eyes=L.eyes.map(e=>{const d=hypot(e.p[0]-e.a[0],e.p[1],e.p[2]-e.a[1]);return {...e,ang:Math.atan(e.r/d),ax:e.a[0],az:e.a[1],open:1}});
+  shards=L.shards.map(s=>({x:s[0],z:s[1],got:false}));
+  place(0);
+}
+function place(t){
+  for(const b of boxes){const o=b.amp*sin(t*b.w+b.ph);b.cx=b.x+(b.ax==='x'?o:0);b.cz=b.z+(b.ax==='z'?o:0)}
+  for(const e of eyes)if(e.b){const k=.5-.5*cos(t*e.w);e.ax=mix(e.a[0],e.b[0],k);e.az=mix(e.a[1],e.b[1],k)}
+}
+/* A hunter follows only what it can see: in shade it keeps staring at the last place it saw you. */
+function chase(e,x,z,dt){if((e.from&&z>e.from)||(e.to&&z<e.to)||hidden(e,x,z))return;const dx=x-e.ax,dz=z-e.az,d=hypot(dx,dz)||1,s=min(d,e.track*dt);e.ax+=dx/d*s;e.az+=dz/d*s}
+function hidden(e,x,z){
+  const [ex,ey,ez]=e.p,dx=x-ex,dy=-ey,dz=z-ez;
+  return boxes.some(b=>{let n=0,f=1;for(const [o,d,c,h] of [[ex,dx,b.cx,b.hw],[ey,dy,b.h/2-10,b.h/2+10],[ez,dz,b.cz,b.hd]]){
+    const i=1/(abs(d)<1e-6?1e-6:d),a=(c-h-o)*i,q=(c+h-o)*i;n=max(n,min(a,q));f=min(f,max(a,q));}return f-n>.006});
+}
+function sees(e,x,z){
+  if(e.open<.35)return false;
+  const [ex,ey,ez]=e.p,dx=x-ex,dy=-ey,dz=z-ez,ux=e.ax-ex,uz=e.az-ez;
+  if((dx*ux+dy*-ey+dz*uz)/(hypot(dx,dy,dz)*hypot(ux,ey,uz))<cos(e.ang*.955))return false;
+  return !hidden(e,x,z);
+}
+const watched=(x,z)=>eyes.some(e=>sees(e,x,z));
+const onStone=(x,z)=>stones.find(s=>abs(x-s[0])<s[2]+.12&&abs(z-s[1])<s[3]+.12);
+function solid(p,r=.36){
+  for(const b of boxes){
+    const qx=clamp(p.x,b.cx-b.hw,b.cx+b.hw),qz=clamp(p.z,b.cz-b.hd,b.cz+b.hd),dx=p.x-qx,dz=p.z-qz,d=hypot(dx,dz);
+    if(d===0){const ox=b.hw+r-abs(p.x-b.cx),oz=b.hd+r-abs(p.z-b.cz);if(ox<oz)p.x+=p.x<b.cx?-ox:ox;else p.z+=p.z<b.cz?-oz:oz}
+    else if(d<r){p.x+=dx/d*(r-d);p.z+=dz/d*(r-d)}
+  }
+  p.x=clamp(p.x,-WIDE+.4,WIDE-.4);p.z=clamp(p.z,L.goal[1]-2.2,2.2);
+}
+const SPEED=5.3, GRACE=.34;
+
+/* ================= Renderer ================= */
+let R; try{R=new THREE.WebGLRenderer({canvas:$('gl'),antialias:false,powerPreference:'high-performance'})}catch(e){}
+if(!R||!R.capabilities.isWebGL2){$('keys').textContent='This game needs WebGL 2, which this browser has turned off or does not support.';$('play').disabled=true}
+else {
+R.autoClear=false; R.setClearColor(0x000000,1);
+const V3=THREE.Vector3, V4=THREE.Vector4, scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(56,1,.3,190);
+const NB=8, NE=4, NR=14, arr=(n,C)=>Array.from({length:n},()=>new C());
+const G={uE:{value:arr(NE,V4)},uA:{value:arr(NE,V4)},uC:{value:arr(NE,V4)},uBc:{value:arr(NB,V3)},uBh:{value:arr(NB,V3)},uNE:{value:0},uNB:{value:0},
+  uT:{value:0},uP:{value:new V3()},uGlow:{value:1},uCam:{value:new V3()},uGoal:{value:new V3()},uRip:{value:arr(NR,V4)},uExp:{value:0},uEnd:{value:0}};
+const LIGHT=`
+#define NE ${NE}
+#define NB ${NB}
+uniform vec4 uE[NE],uA[NE]; uniform vec3 uBc[NB],uBh[NB]; uniform int uNE,uNB; uniform float uT,uGlow,uExp; uniform vec3 uP,uCam,uGoal;
+float shade(vec3 o,vec3 p){
+  vec3 d=p-o; d+=vec3(lessThan(abs(d),vec3(1e-4)))*1e-4; vec3 v=1./d; float s=1.;
+  for(int i=0;i<NB;i++){ if(i>=uNB)break; vec3 n=(o-uBc[i])*v,k=abs(v)*uBh[i],a=-n-k,b=-n+k;
+    float t=max(max(a.x,a.y),max(a.z,0.)),f=min(min(b.x,b.y),min(b.z,1.)); s*=1.-smoothstep(.001,.011,f-t); }
+  return s;
+}
+float beam(int i,vec3 p){ vec3 d=p-uE[i].xyz; float l=length(d),c=dot(d/l,uA[i].xyz),a=uA[i].w;
+  return smoothstep(cos(a),cos(a*.91),c)*uE[i].w*(1.15-l*.006); }
+float gaze(vec3 p){ float s=0.; for(int i=0;i<NE;i++){ if(i>=uNE)break; float b=beam(i,p); if(b>.002)s+=b*shade(uE[i].xyz,p);} return s; }
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return noise(p)*.55+noise(p*2.1+7.)*.28+noise(p*4.3+3.)*.17;}
+const vec3 RED=vec3(1.,.055,.03);`;
+const mat=(v,f,o={})=>new THREE.ShaderMaterial({uniforms:{...G,...(o.u||{})},vertexShader:v,fragmentShader:LIGHT+f,transparent:!!o.t,depthWrite:o.t?false:true,blending:o.add?THREE.AdditiveBlending:THREE.NormalBlending,side:o.s||THREE.FrontSide});
+
+/* Stone: every block in the world, drawn in one call */
+const MAXI=420, bg=new THREE.BoxGeometry(2,2,2), ig=new THREE.InstancedBufferGeometry();
+ig.index=bg.index; ig.setAttribute('position',bg.attributes.position); ig.setAttribute('normal',bg.attributes.normal);
+const iC=new THREE.InstancedBufferAttribute(new Float32Array(MAXI*3),3), iH=new THREE.InstancedBufferAttribute(new Float32Array(MAXI*3),3), iK=new THREE.InstancedBufferAttribute(new Float32Array(MAXI),1);
+ig.setAttribute('iC',iC);ig.setAttribute('iH',iH);ig.setAttribute('iK',iK);
+const stone=new THREE.Mesh(ig,mat(`attribute vec3 iC,iH;attribute float iK;varying vec3 w,n,l,h;varying float k;
+void main(){l=position*iH;h=iH;k=iK;n=normal;w=l+iC;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,`
+varying vec3 w,n,l,h;varying float k;
+void main(){
+  vec3 cp=uP+vec3(0.,.7,0.)-uCam; float q=clamp(dot(w-uCam,cp)/dot(cp,cp),0.,1.);
+  if(k>.5&&k<1.5&&q<.97){float d=length(w-uCam-cp*q);if(d<2.1&&hash(floor(gl_FragCoord.xy))>smoothstep(1.,2.1,d)+.12)discard;}
+  vec2 u=abs(n.y)>.5?w.xz:abs(n.x)>.5?w.zy:w.xy; float g=fbm(u*1.6)*.5+.6; vec3 e=h-abs(l);
+  float ed=abs(n.y)>.5?min(e.x,e.z):min(abs(n.x)>.5?e.z:e.x,h.y-l.y);
+  float line=abs(n.y)>.5?0.:smoothstep(.03,.0,abs(fract(u.y*.5)-.5)*2.)*.5; g*=1.-line*.6;
+  float s=0.; for(int i=0;i<NE;i++){if(i>=uNE)break;float b=beam(i,w);if(b>.002)s+=b*max(0.,dot(n,normalize(uE[i].xyz-w)))*shade(uE[i].xyz,w+n*.03);}
+  s=min(s,1.15);float deep=exp(min(w.y,0.)*.17); vec3 c=RED*s*g*1.7;
+  c+=vec3(.10,.018,.014)*g*deep*(.25+.75*max(0.,n.y)+.35*abs(n.x))*(k>1.5?.55:1.);
+  c+=vec3(.3,.012,.006)*smoothstep(-5.,-30.,w.y)*exp((w.y+22.)*-.02)*.16*(1.-abs(n.y));
+  vec3 d=uP+vec3(0.,.8,0.)-w; float pl=max(0.,dot(n,normalize(d))*.8+.2)/(1.+dot(d,d)*.55); c+=vec3(1.,.9,.86)*pl*g*uGlow*.8;
+  if(k<.5||k>2.5){ // stone you can stand on: pale edge, inlaid squares
+    float rim=smoothstep(.09,.03,ed)*(n.y>.5?1.:step(h.y-l.y,.12));
+    float inl=n.y>.5?smoothstep(.03,.0,abs(ed-.42))*.45:0.; c+=vec3(1.,.72,.66)*(rim*.75+inl)*(k>2.5?1.8:.8)*deep;
+    c+=vec3(.16,.07,.06)*max(0.,n.y)*g;
+  } else if(k<1.5) c+=RED*smoothstep(.07,.0,ed)*.35*deep*step(0.,w.y);
+  vec3 gd=uGoal+vec3(0.,1.6,0.)-w; c+=vec3(1.,.93,.9)*max(0.,dot(n,normalize(gd)))*1.4/(1.+dot(gd,gd)*.18)*g;
+  gl_FragColor=vec4(c*exp(-max(0.,distance(w,uCam)-45.)*.03),1.);
+}`)); stone.frustumCulled=false; scene.add(stone);
+
+/* The surface of nothing: shows where they look, and answers her feet */
+const mist=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-PI/2),mat(`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,`
+uniform vec4 uRip[${NR}]; varying vec3 w;
+void main(){
+  float s=min(gaze(w),1.25), b=min(s,1.), fl=fbm(w.xz*.55+vec2(uT*.09,-uT*.13)), f2=fbm(w.xz*1.7-vec2(uT*.16,0.));
+  vec3 c=RED*s*(.10+1.15*fl*fl*fl*1.5+.55*f2*f2*fl); c+=vec3(1.,.2,.12)*pow(b*(1.-b)*4.,3.)*.55;
+  float d=distance(w.xz,uP.xz); vec2 g=abs(fract(w.xz)-.5); float dot_=smoothstep(.075,.03,length(g));
+  float dark=1.-smoothstep(.0,.35,b); c+=vec3(1.,.93,.9)*dot_*dark*(.045+uGlow*1.1*exp(-d*d*.16));
+  float a=.12+.6*b;
+  for(int i=0;i<${NR};i++){vec4 r=uRip[i];if(r.w<=0.)continue;float q=distance(w.xz,r.xy);
+    float o=exp(-pow((q-r.z*2.3)*7.,2.))+.8*exp(-pow((q-r.z*1.2)*10.,2.))+exp(-q*q*16.)*1.3*(1.-min(1.,r.z*2.));
+    vec3 h=mix(vec3(1.,.95,.92),RED*2.,step(1.5,r.w)); c+=h*o*exp(-r.z*2.3)*min(r.w,1.)*1.5;}
+  float ex=smoothstep(.55,.0,abs(d-.75+.25*uExp))*uExp; c+=vec3(1.,.25,.15)*ex*ex*2.5;
+  float edge=smoothstep(9.,8.3,abs(w.x)); gl_FragColor=vec4(c*edge,a*edge+dot(c,vec3(.3)));
+}`,{t:1})); mist.renderOrder=2; scene.add(mist);
+
+/* Eyes */
+const eyeG=new THREE.SphereGeometry(2.3,56,40), eyeM=[];
+for(let i=0;i<NE;i++){
+  const m=new THREE.Mesh(eyeG,mat(`varying vec3 l,n,w;void main(){l=normalize(position);n=normalize(mat3(modelMatrix)*normal);w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,`
+uniform float uOpen,uSeed;varying vec3 l,n,w;
+void main(){
+  float lid=uOpen*.62*(1.-l.x*l.x*.75), y=abs(l.y+.02), a=atan(l.y,l.x), r=acos(clamp(l.z,-1.,1.));
+  vec3 v=normalize(uCam-w); float rim=pow(1.-max(0.,dot(n,v)),3.); vec3 c;
+  if(y>lid||l.z<0.){ float f=fbm(vec2(a*3.,r*7.)); c=vec3(.035,.006,.005)*(.5+f)+RED*(rim*.5+exp(-(y-lid)*22.)*step(0.,l.z)*.9*max(uOpen,.12)); c+=RED*.10*smoothstep(.04,.0,abs(fract(r*4.+f*.4)-.5))*rim; }
+  else { float ir=smoothstep(.62,.58,r), pu=smoothstep(.24,.2,r), fib=.45+.8*pow(noise(vec2(a*16.+uSeed,r*5.)),1.5)+.25*sin(a*40.+uSeed);
+    float ve=pow(1.-abs(noise(vec2(a*7.+uSeed,r*6.))-.5)*2.,9.)*smoothstep(.55,1.2,r);
+    c=mix(vec3(.55,.24,.2)*(1.-rim)-ve*vec3(.0,.22,.2),RED*fib*3.2,ir); c=mix(c,vec3(2.6,1.5,1.2),pu); c+=RED*smoothstep(.06,.0,abs(r-.6))*2.; c*=smoothstep(0.,.12,lid-y)*.8+.2; }
+  gl_FragColor=vec4(c,1.);
+}`,{u:{uOpen:{value:1},uSeed:{value:i*3.7}}})); m.visible=false; scene.add(m); eyeM.push(m);
+}
+
+/* The walker: a hooded figure and a long scarf */
+const prof=[[0,.02],[.46,0],[.43,.08],[.33,.38],[.23,.68],[.155,.86],[.2,.95],[.225,1.07],[.2,1.2],[.12,1.33],[.03,1.47],[0,1.5]].map(p=>new THREE.Vector2(p[0],p[1]));
+const her=new THREE.Mesh(new THREE.LatheGeometry(prof,36),mat(`uniform vec2 uV;uniform float uT,uFace;varying vec3 l,n,w;
+void main(){l=position;vec3 p=position;float a=atan(p.x,p.z),k=1.-smoothstep(0.,.85,p.y),sp=length(uV);
+  p.xz*=1.+k*(.07*sin(a*6.+uT*3.)+.09*sin(a*5.-uT*11.)*sp); p.z-=k*k*sp*.38; p.z+=p.y*sp*.16; p.z-=smoothstep(1.2,1.5,p.y)*(.12+sp*.14); p.x+=sin(uT*10.)*.03*sp*p.y;
+  n=normalize(mat3(modelMatrix)*normal); w=(modelMatrix*vec4(p,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,`
+varying vec3 l,n,w;
+void main(){
+  vec3 v=normalize(uCam-w); float r=pow(1.-max(0.,dot(n,v)),2.), f=.75+.25*sin(atan(l.x,l.z)*9.+l.y*3.);
+  vec3 c=vec3(1.,.93,.89)*(.34+.42*max(0.,n.y*.6+.5)+r*.9)*mix(1.,f,1.-smoothstep(.2,.9,l.y));
+  float s=gaze(w); c=mix(c,vec3(1.5,.22,.14)*(.5+r),min(s,1.)*.22+uExp*.7);
+  float face=smoothstep(.15,.11,length(vec2(l.x,(l.y-1.08)*.85)))*step(.0,l.z); c*=1.-face*.97;
+  c+=vec3(2.6)*face*smoothstep(.022,.012,length(vec2(abs(l.x)-.047,l.y-1.09)));
+  gl_FragColor=vec4(c*uGlow*1.15,1.);
+}`,{u:{uV:{value:new THREE.Vector2()}}})); her.frustumCulled=false; scene.add(her);
+const SN=22, rib=Array.from({length:SN},()=>({x:0,y:1,z:0,px:0,py:1,pz:0})), rg=new THREE.BufferGeometry(), rp=new Float32Array(SN*6), rt=new Float32Array(SN*2), ri=[];
+for(let i=0;i<SN;i++){rt[i*2]=rt[i*2+1]=i/(SN-1);if(i<SN-1){const a=i*2;ri.push(a,a+1,a+2,a+1,a+3,a+2)}}
+rg.setAttribute('position',new THREE.BufferAttribute(rp,3));rg.setAttribute('k',new THREE.BufferAttribute(rt,1));rg.setIndex(ri);
+const scarf=new THREE.Mesh(rg,mat('attribute float k;varying float q;void main(){q=k;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}','varying float q;void main(){gl_FragColor=vec4(mix(vec3(1.7,.1,.05),vec3(.8,.03,.015),q)*(uGlow*.6+.4),1.);}',{s:THREE.DoubleSide}));
+scarf.frustumCulled=false; scene.add(scarf);
+
+/* Door, shards, motes, sparks */
+const glow=mat('varying vec2 u;varying vec3 w;void main(){u=uv;w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}','varying vec2 u;varying vec3 w;uniform float uKind;void main(){float f=uKind>.5?.55+.9*fbm(vec2(u.x*3.,u.y*4.-uT*.8))+pow(abs(u.x-.5)*2.,3.):1.6;gl_FragColor=vec4(vec3(1.,.92,.88)*f,1.);}',{u:{uKind:{value:0}},s:THREE.DoubleSide});
+const gate=glow.clone(); gate.uniforms={...G,uKind:{value:1}}; glow.uniforms={...G,uKind:{value:0}};
+const door=new THREE.Group(), bx=(w,h,d,x,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),glow);m.position.set(x,y,0);door.add(m)};
+bx(.12,3.7,.12,-.95,1.85);bx(.12,3.7,.12,.95,1.85);bx(2.02,.12,.12,0,3.7);{const m=new THREE.Mesh(new THREE.PlaneGeometry(1.8,3.6),gate);m.position.y=1.8;door.add(m)} scene.add(door);
+const shardM=Array.from({length:4},()=>{const m=new THREE.Mesh(new THREE.OctahedronGeometry(.3),glow);m.scale.y=1.6;scene.add(m);return m});
+const MN=touch?500:1100, mg=new THREE.BufferGeometry(), mp=new Float32Array(MN*3).map(()=>random()); mg.setAttribute('position',new THREE.BufferAttribute(mp,3));
+const motes=new THREE.Points(mg,mat(LIGHT+`uniform float uPx;varying float a;void main(){vec3 b=vec3(26.,11.,40.),o=vec3(uP.x*.0,0.,uP.z-12.);vec3 p=position*b+vec3(sin(uT*.3+position.y*40.)*.6,-uT*.25*(position.x+.3),cos(uT*.23+position.x*50.)*.6);
+ p=mod(p-o+b*.5,b)+o-b*.5;p.y=mod(p.y,11.)-.8;a=gaze(p);vec4 q=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*q;gl_PointSize=uPx*(.03+.05*position.z)/-q.z;}`,'varying float a;void main(){float r=length(gl_PointCoord-.5);if(r>.5)discard;gl_FragColor=vec4((vec3(1.6,.25,.15)*a+vec3(.05,.012,.01))*(1.-r*2.),1.);}',{t:1,add:1,u:{uPx:{value:900}}}));
+motes.frustumCulled=false;motes.renderOrder=4;scene.add(motes);
+const KN=260, kp=new Float32Array(KN*3).fill(-99), kc=new Float32Array(KN*4), kv=Array.from({length:KN},()=>[0,0,0,0]), kg=new THREE.BufferGeometry(); let ki=0;
+kg.setAttribute('position',new THREE.BufferAttribute(kp,3));kg.setAttribute('col',new THREE.BufferAttribute(kc,4));
+const sparks=new THREE.Points(kg,mat('attribute vec4 col;uniform float uPx;varying vec4 c;void main(){c=col;vec4 q=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*q;gl_PointSize=uPx*.11*col.a/-q.z;}','varying vec4 c;void main(){float r=length(gl_PointCoord-.5);if(r>.5)discard;gl_FragColor=vec4(c.rgb*c.a*(1.-r*2.)*2.5,1.);}',{t:1,add:1,u:{uPx:motes.material.uniforms.uPx}}));
+sparks.frustumCulled=false;sparks.renderOrder=5;scene.add(sparks);
+function burst(x,y,z,n,v,red){for(let j=0;j<n;j++){const i=ki=(ki+1)%KN,a=random()*6.28,e=random()*2-1,s=v*(.3+random());kp.set([x,y,z],i*3);kc.set(red?[1,.15,.08,1]:[1,.93,.9,1],i*4);kv[i]=[cos(a)*s,abs(e)*s*1.2,sin(a)*s,.6+random()*.8]}}
+
+/* ================= Picture: light shafts, bloom, grade ================= */
+const qs=new THREE.Scene(), qc=new THREE.OrthographicCamera(-1,1,1,-1,0,1), quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2)); quad.frustumCulled=false; qs.add(quad);
+const QV='varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const post=(f,u)=>new THREE.ShaderMaterial({uniforms:u,vertexShader:QV,fragmentShader:f,depthTest:false,depthWrite:false});
+const shaft=post(LIGHT+`uniform sampler2D tD;uniform mat4 uInv;uniform float uSteps;varying vec2 u;
+void main(){
+  float z=texture2D(tD,u).r; vec4 p=uInv*vec4(u*2.-1.,z*2.-1.,1.); vec3 e=p.xyz/p.w-uCam; float l=min(length(e),85.); vec3 d=normalize(e);
+  float t0=0.; if(d.y<0.&&uCam.y>15.)t0=min(l,(15.-uCam.y)/d.y); float n=uSteps,st=(l-t0)/n,t=t0+st*hash(gl_FragCoord.xy+fract(uT)*61.),s=0.;
+  for(int i=0;i<28;i++){if(float(i)>=n)break;vec3 q=uCam+d*t;s+=min(gaze(q),1.25)*(.5+.5*exp(-max(q.y,0.)*.25))*step(-6.,q.y)*exp(min(q.y,0.)*.4);t+=st;}
+  gl_FragColor=vec4(RED*s*st*.030,1.);
+}`,{...G,tD:{value:null},uInv:{value:new THREE.Matrix4()},uSteps:{value:touch?14:22}});
+const blurM=post(`uniform sampler2D t;uniform vec2 d;uniform float uCut;varying vec2 u;void main(){vec3 c=texture2D(t,u).rgb*.2;float w[4];w[0]=.17;w[1]=.12;w[2]=.07;w[3]=.04;
+ for(int i=0;i<4;i++){vec2 e=d*(float(i)+1.)*1.35;c+=(texture2D(t,u+e).rgb+texture2D(t,u-e).rgb)*w[i];}gl_FragColor=vec4(min(max(c-uCut,0.),vec3(12.)),1.);}`,{t:{value:null},d:{value:new THREE.Vector2()},uCut:{value:0}});
+const comp=post(`uniform sampler2D a,b,c,s;uniform float uT,uHurt,uWhite,uFade;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec2 e=u-.5;float k=dot(e,e),ab=.0022+uHurt*.012;vec3 x=vec3(texture2D(a,u+e*ab).r,texture2D(a,u).g,texture2D(a,u-e*ab).b);
+ x+=texture2D(s,u).rgb+texture2D(b,u).rgb*.55+texture2D(c,u).rgb*.5; x*=1.-k*(1.05+uHurt); x+=vec3(.35,.01,0.)*uHurt*k*2.; x=1.-exp(-x*1.35);
+ x=mix(x,vec3(1.,.96,.94),uWhite); x*=uFade; x+=(h(u*813.+uT)-.5)*.02; gl_FragColor=vec4(x,1.);}`,
+ {a:{value:null},b:{value:null},c:{value:null},s:{value:null},uT:G.uT,uHurt:{value:0},uWhite:{value:0},uFade:{value:0}});
+let rt0,rs,ra,rb,rc,rd,scale=1,W=1,Hh=1;
+function size(){
+  W=innerWidth;Hh=innerHeight; const pr=min(devicePixelRatio||1,touch?1.4:1.6)*scale; R.setPixelRatio(pr);R.setSize(W,Hh,false);
+  const w=max(2,floor(W*pr)),h=max(2,floor(Hh*pr)); [rt0,rs,ra,rb,rc,rd].forEach(r=>r&&(r.depthTexture&&r.depthTexture.dispose(),r.dispose()));
+  const o={type:THREE.HalfFloatType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false};
+  rt0=new THREE.WebGLRenderTarget(w,h,{...o,depthBuffer:true,samples:scale===1&&!window.__lite?4:0}); rt0.depthTexture=new THREE.DepthTexture(w,h,THREE.UnsignedIntType);
+  const q=n=>new THREE.WebGLRenderTarget(max(2,floor(w/n)),max(2,floor(h/n)),o); rs=q(3);ra=q(4);rb=q(4);rc=q(16);rd=q(16);
+  cam.aspect=W/Hh; cam.fov=cam.aspect<.8?72:56; cam.updateProjectionMatrix(); motes.material.uniforms.uPx.value=h/2/Math.tan(cam.fov*PI/360);
+}
+const pass=(m,to)=>{quad.material=m;R.setRenderTarget(to);R.render(qs,qc)};
+function blur(from,x,y,cut){
+  const u=blurM.uniforms; u.t.value=from.texture;u.uCut.value=cut;u.d.value.set(1/from.width,1/from.height);pass(blurM,x);u.uCut.value=0;
+  for(let i=1;i<3;i++){u.t.value=x.texture;u.d.value.set(i/x.width,0);pass(blurM,y);u.t.value=y.texture;u.d.value.set(0,i/x.height);pass(blurM,x)}
+}
+function render(){
+  cam.updateMatrixWorld(); G.uCam.value.copy(cam.position);
+  R.setRenderTarget(rt0);R.clear();R.render(scene,cam);
+  shaft.uniforms.tD.value=rt0.depthTexture;shaft.uniforms.uInv.value.multiplyMatrices(cam.matrixWorld,cam.projectionMatrixInverse);pass(shaft,rs);
+  blur(rs,rb,ra,0); blur(rt0,ra,rd2(),.0); blur(ra,rc,rd,0);
+  const c=comp.uniforms;c.a.value=rt0.texture;c.s.value=rs.texture;c.b.value=ra.texture;c.c.value=rc.texture;pass(comp,null);
+}
+const rd2=()=>rb;
+
+/* ================= Sound, all synthesised ================= */
+let ac=null,master,hum,humF,muted=false;
+function audio(){
+  if(ac){ac.resume();return} try{
+  ac=new AudioContext();master=ac.createGain();master.gain.value=muted?0:.8;const cp=ac.createDynamicsCompressor();master.connect(cp).connect(ac.destination);
+  const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=150;const dg=ac.createGain();dg.gain.value=.14;lp.connect(dg).connect(master);
+  [41.2,41.5,61.7,82.6].forEach(f=>{const o=ac.createOscillator();o.type='sawtooth';o.frequency.value=f;o.connect(lp);o.start()});
+  hum=ac.createGain();hum.gain.value=0;humF=ac.createOscillator();humF.type='square';humF.frequency.value=110;const hl=ac.createBiquadFilter();hl.frequency.value=700;humF.connect(hl).connect(hum).connect(master);humF.start();
+  }catch(e){ac=null}
+}
+function note(f,g=.12,d=1.4,type='sine',to){ if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+  a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g,t+.012);a.gain.exponentialRampToValueAtTime(.0004,t+d);o.connect(a).connect(master);o.start(t);o.stop(t+d+.05)}
+const SCALE=[220,261.6,293.7,329.6,392,440,523.3,587.3,659.3,784]; let run=0;
+const chime=()=>{const f=SCALE[(run*3+(run>>2))%SCALE.length];note(f*2,.05,1.1);note(f*4.01,.018,.6);run++};
+function mute(){muted=!muted;if(master)master.gain.value=muted?0:.8;for(const i of ['mute1','mute2'])$(i).textContent=muted?'Sound off':'Sound on'}
+
+/* ================= Game ================= */
+let mode='menu', lvl=0, open=0, steps=0, falls=0, charges=1, safe=[0,0];
+try{open=clamp(+localStorage.getItem('unwitnessed-open')||0,0,LEVELS.length-1)}catch(e){}
+const P={x:0,y:0,z:0,vx:0,vz:0,vy:0,face:PI,exp:0,stride:0,fall:0,air:false};
+let intro=0, win=0, shut=0, hurt=0, white=0, fade=0, shake=0, sayT=0, finaleSaid=false, rip=0, camP=new V3(0,12,16), look=new V3(0,0,-6), tmp=new V3();
+const say=(s,t=4.5)=>{$('say').textContent=s;$('say').classList.add('on');sayT=t};
+const LINES=['Someone looked, and it stopped being true.','Gravity returns with a witness.','Observed, so ordinary.','It only works when nobody checks.','The law noticed.'];
+function ripple(x,z,w){G.uRip.value[rip].set(x,z,0,w);rip=(rip+1)%NR}
+function pips(){[...$('bl').querySelectorAll('i')].forEach((e,i)=>e.classList.toggle('f',i<charges));$('bl').disabled=!charges}
+function build(){ // write the level's blocks into the instance buffers
+  let n=0;const put=(x,y,z,a,b,c,k)=>{iC.setXYZ(n,x,y,z);iH.setXYZ(n,a,b,c);iK.setX(n,k);n++};
+  boxes.forEach(b=>put(b.cx,b.h/2-10,b.cz,b.hw,b.h/2+10,b.hd,1));
+  stones.forEach((s,i)=>put(s[0],-19.96,s[1],s[2],20,s[3],i===stones.length-1?3:0));
+  let sd=lvl*97+5;const rnd=()=>{sd=(sd*16807+11)%2147483647;return sd/2147483647}; const far=L.goal[1]-34;
+  for(let z=14;z>far&&n<MAXI-3;z-=2.6)for(const s of [-1,1]){const w=.9+rnd()*1.2,y=-9+rnd()*rnd()*12;put(s*(10.6+w+rnd()*2.2),y-20,z+rnd(),w,20,.8+rnd()*.5,2);
+    if(rnd()<.75){const v=1.2+rnd()*2.4,q=-7+rnd()*13;put(s*(17+rnd()*17),q-20,z+rnd()*3,v,20,v*.8,2)}}
+  for(let i=0;i<34&&n<MAXI;i++){const w=.5+rnd();put((rnd()*2-1)*8,-24-rnd()*9,-rnd()*(-L.goal[1])-1,w,14,w,2)}
+  ig.instanceCount=n;iC.needsUpdate=iH.needsUpdate=iK.needsUpdate=true;
+  const len=-L.goal[1]+8;mist.scale.set(18,1,len);mist.position.set(0,0,L.goal[1]/2);
+  door.position.set(L.goal[0],.04,L.goal[1]-1.2);G.uGoal.value.set(L.goal[0],0,L.goal[1]-1.2);
+}
+function load(i,demo){
+  lvl=i;setup(i);build();Object.assign(P,{x:0,y:0,z:.6,vx:0,vz:0,vy:0,face:PI,exp:0,fall:0,stride:0});safe=[0,.6];
+  rib.forEach((r,j)=>{r.x=r.px=0;r.y=r.py=1;r.z=r.pz=.6+j*.1});G.uRip.value.forEach(r=>r.set(0,0,0,0));
+  intro=demo?0:calm?.01:3;win=0;white=0;shut=0;finaleSaid=false;fade=0;$('ln').textContent=L.name;pips();if(!demo)say(L.say,7);
+}
+function go(i){audio();mode='play';$('menu').hidden=$('pause').hidden=$('end').hidden=true;$('hud').hidden=false;load(i);$('gl').focus({preventScroll:true})}
+function menu(){mode='menu';$('menu').hidden=false;$('pause').hidden=$('end').hidden=$('hud').hidden=true;load(3,true);
+  $('lv').innerHTML=LEVELS.map((l,i)=>`<button aria-label="Level ${i+1}: ${l.name}" title="${l.name}" ${i>open?'disabled':''} class="${i===open?'on':''}">${i+1}</button>`).join('');$('play').textContent=open?'Continue':'Play'}
+function pause(on){if(on&&mode==='play'){mode='pause';$('pause').hidden=false;$('resume').focus()}else if(!on&&mode==='pause'){mode='play';$('pause').hidden=true;$('gl').focus({preventScroll:true})}}
+function fresh(){steps=falls=0;charges=1;$('sc').textContent=0}
+$('play').onclick=()=>{fresh();go(open)};$('lv').onclick=e=>{const b=e.target.closest('button');if(b){fresh();go([...$('lv').children].indexOf(b))}};
+$('resume').onclick=()=>pause(false);$('restart').onclick=()=>go(lvl);$('quit').onclick=menu;$('again').onclick=()=>{fresh();go(0)};$('pz').onclick=()=>pause(true);
+$('mute1').onclick=$('mute2').onclick=mute;
+function blink(){
+  if(mode!=='play'||shut>0||win||intro>0||P.fall)return; if(!charges){say('No blinks left. White shards hold more.',2.5);return}
+  charges--;shut=2.1;pips();note(90,.5,.5,'sine',38);note(700,.03,1.6,'sine',300);shake=.25;
+}
+$('bl').onpointerdown=e=>{e.stopPropagation();e.preventDefault();blink()};$('bl').onclick=e=>{if(e.detail===0)blink()};
+
+/* Input */
+const K={};const map={ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
+addEventListener('keydown',e=>{
+  if(mode==='play'){ if(map[e.code]){K[map[e.code]]=1;if(intro>.6)intro=.6;e.preventDefault()} if(e.code==='Space'){e.preventDefault();if(!e.repeat)blink()} if(e.code==='Escape'||e.code==='KeyP')pause(true); if(e.code==='KeyM')mute(); }
+  else if(mode==='pause'&&(e.code==='Escape'||e.code==='KeyP'))pause(false);
+});
+addEventListener('keyup',e=>{if(map[e.code])K[map[e.code]]=0});
+addEventListener('blur',()=>{for(const k in K)K[k]=0;pause(true)});document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true);if(ac)document.hidden?ac.suspend():ac.resume()});
+let js=null,jx=0,jy=0;const gc=$('gl');
+gc.onpointerdown=e=>{if(mode!=='play'||js)return;js={id:e.pointerId,x:e.clientX,y:e.clientY};gc.setPointerCapture(e.pointerId);$('joy').hidden=false;$('joy').style.left=e.clientX+'px';$('joy').style.top=e.clientY+'px';$('joy').firstChild.style.transform='';if(intro>.6)intro=.6};
+gc.onpointermove=e=>{if(!js||e.pointerId!==js.id)return;let x=(e.clientX-js.x)/50,y=(e.clientY-js.y)/50;const l=hypot(x,y);if(l>1){x/=l;y/=l}jx=x;jy=y;$('joy').firstChild.style.transform=`translate(${x*42}px,${y*42}px)`};
+gc.onpointerup=gc.onpointercancel=e=>{if(js&&e.pointerId===js.id){js=null;jx=jy=0;$('joy').hidden=true}};
+
+function play(dt){
+  let ix=(K.r||0)-(K.l||0)+jx, iz=(K.d||0)-(K.u||0)+jy; const il=hypot(ix,iz); if(il>1){ix/=il;iz/=il}
+  if(intro>0||win){ix=iz=0} if(intro>0)intro-=dt;
+  if(P.fall){
+    P.fall+=dt;P.vy-=17*dt;P.y+=P.vy*dt;P.x+=P.vx*dt*.4;P.z+=P.vz*dt*.4;
+    if(P.fall>1.25){P.fall=0;P.x=safe[0];P.z=safe[1];P.y=0;P.vx=P.vz=P.vy=P.exp=0;rib.forEach(r=>{r.x=r.px=P.x;r.y=r.py=1;r.z=r.pz=P.z});burst(P.x,.8,P.z,26,2.4);ripple(P.x,P.z,1);note(330,.07,.9);note(495,.05,1.1)}
+    return;
+  }
+  const k=1-exp(-dt*11);P.vx+=(ix*SPEED-P.vx)*k;P.vz+=(iz*SPEED-P.vz)*k;P.x+=P.vx*dt;P.z+=P.vz*dt;solid(P);
+  const sp=hypot(P.vx,P.vz); if(sp>.4){let d=Math.atan2(P.vx,P.vz)-P.face;d=Math.atan2(sin(d),cos(d));P.face+=d*(1-exp(-dt*13))}
+  const st=onStone(P.x,P.z);P.air=!st;P.stride+=sp*dt;
+  if(st){P.exp=max(0,P.exp-dt*5);safe=[clamp(P.x,st[0]-st[2]+.5,st[0]+st[2]-.5),clamp(P.z,st[1]-st[3]+.5,st[1]+st[3]-.5)];run=0;if(P.stride>1.05){P.stride=0;note(70+random()*12,.1,.09,'triangle')}}
+  else {
+    if(P.stride>.82){P.stride=0;steps++;$('sc').textContent=steps.toLocaleString('en-US');ripple(P.x,P.z,1);chime();burst(P.x,.05,P.z,3,.8)}
+    P.exp=clamp(P.exp+(watched(P.x,P.z)?dt/GRACE:-dt*2.6),0,1);
+    if(P.exp>=1){P.fall=.001;P.vy=1.2;falls++;hurt=1;shake=.5;burst(P.x,.2,P.z,60,5,true);ripple(P.x,P.z,2);note(190,.3,1.1,'sawtooth',34);note(1300,.05,.25,'square',300);say(LINES[falls%LINES.length],2.6)}
+  }
+  for(const s of shards)if(!s.got&&hypot(s.x-P.x,s.z-P.z)<.95){s.got=true;charges=min(3,charges+1);pips();burst(s.x,.9,s.z,34,3.4);[523,784,1047].forEach((f,i)=>setTimeout(()=>note(f,.09,1),i*70));if(lvl===0)say(touch?'A blink. Tap Blink and every eye closes for two seconds.':'A blink. Press space and every eye closes for two seconds.',5)}
+  if(L.finale&&P.z<L.finale&&!finaleSaid){finaleSaid=true;say(L.finaleSay||'Everyone is watching now. So walk like anyone else.',6)}
+  if(!win&&abs(P.x-L.goal[0])<1&&P.z<L.goal[1]-.75){win=.001;burst(P.x,1,P.z,80,5);[261.6,329.6,392,523.3,659.3].forEach((f,i)=>setTimeout(()=>note(f,.13,3),i*85))}
+}
+function finish(){
+  if(lvl+1<LEVELS.length){open=max(open,lvl+1);try{localStorage.setItem('unwitnessed-open',open)}catch(e){}load(lvl+1);keep()}
+  else{mode='end';$('hud').hidden=true;$('end').hidden=false;$('es').textContent=steps.toLocaleString('en-US');$('ef').textContent=falls;load(2,true);$('again').focus()}
+}
+
+function world(dt,time){
+  T+=dt; place(T);
+  if(finaleSaid&&mode==='play')eyes.forEach((e,i)=>{ // the finale: every eye turns to her
+    e.fx=mix(e.fx??e.ax,P.x,1-exp(-dt*2.5));e.fz=mix(e.fz??e.az,P.z,1-exp(-dt*2.5));e.ax=e.fx;e.az=e.fz});
+  if(shut>0)shut-=dt; const op=shut>0?(shut>1.95?(shut-1.95)/.15:shut<.3?1-shut/.3:0):1;
+  eyes.forEach((e,i)=>{
+    e.open=op; if(e.track){ if(mode==='play'&&!P.fall&&op>.3&&intro<=0&&!finaleSaid)chase(e,P.x,P.z,dt); else if(mode!=='play')chase(e,sin(time*.5)*6,-20+cos(time*.37)*8,dt) }
+    const m=eyeM[i],b=calm?0:sin(time*.7+i*2)*.12; m.visible=true;m.position.set(e.p[0],e.p[1]+b,e.p[2]);m.lookAt(e.ax,0,e.az);
+    const nat=.94+.06*sin(time*1.7+i*4);m.material.uniforms.uOpen.value=op*nat;
+    tmp.set(e.ax-e.p[0],-e.p[1],e.az-e.p[2]).normalize();G.uE.value[i].set(e.p[0],e.p[1],e.p[2],op);G.uA.value[i].set(tmp.x,tmp.y,tmp.z,e.ang);
+  });
+  for(let i=eyes.length;i<NE;i++)eyeM[i].visible=false; G.uNE.value=eyes.length;G.uNB.value=boxes.length;
+  boxes.forEach((b,i)=>{G.uBc.value[i].set(b.cx,b.h/2-10,b.cz);G.uBh.value[i].set(b.hw,b.h/2+10,b.hd);iC.setXYZ(i,b.cx,b.h/2-10,b.cz)});iC.needsUpdate=true;
+  shardM.forEach((m,i)=>{const s=shards[i];m.visible=!!s&&!s.got;if(s){m.position.set(s.x,.95+sin(time*2+i)*.12,s.z);m.rotation.y=time*1.6+i}});
+  G.uRip.value.forEach(r=>{if(r.w>0){r.z+=dt;if(r.z>2.2)r.w=0}});
+  for(let i=0;i<KN;i++){const v=kv[i];if(v[3]<=0)continue;v[3]-=dt;v[1]-=3.5*dt;for(let j=0;j<3;j++)kp[i*3+j]+=v[j]*dt;kc[i*4+3]=max(0,v[3]);if(v[3]<=0)kp[i*3+1]=-99}
+  kg.attributes.position.needsUpdate=kg.attributes.col.needsUpdate=true;
+}
+function figure(dt,time){
+  const sp=hypot(P.vx,P.vz)/SPEED, bob=P.fall?0:abs(sin(time*9))*.06*sp+sin(time*2)*.015;
+  her.visible=scarf.visible=mode==='play'||mode==='pause';her.position.set(P.x,P.y+.04+bob,P.z);her.rotation.set(0,P.face,P.fall*2.2);her.material.uniforms.uV.value.set(0,sp);
+  G.uP.value.set(P.x,her.visible?P.y:-60,P.z);G.uGlow.value=her.visible?(P.fall?max(.25,1-P.fall):1):0;G.uExp.value=P.exp;
+  const bx=P.x-sin(P.face)*.17,bz=P.z-cos(P.face)*.17,by=P.y+.9+bob,h=min(dt,.03);
+  rib[0].x=bx;rib[0].y=by;rib[0].z=bz;
+  for(let i=1;i<SN;i++){const r=rib[i],vx=(r.x-r.px)*.93,vy=(r.y-r.py)*.93,vz=(r.z-r.pz)*.93;r.px=r.x;r.py=r.y;r.pz=r.z;
+    r.x+=vx+sin(time*3.1+i*.5)*.10*h;r.y+=vy+(-2.2+sin(time*4+i*.6)*1.6)*h*h*14;r.z+=vz+(.5+cos(time*2.3+i*.4)*.6)*h*.18;if(!P.fall)r.y=max(r.y,P.y+.07)}
+  for(let k=0;k<5;k++)for(let i=1;i<SN;i++){const a=rib[i-1],b=rib[i],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,l=hypot(dx,dy,dz)||1e-4,q=(l-.115)/l;if(i===1){b.x-=dx*q;b.y-=dy*q;b.z-=dz*q}else{const s=q*.5;a.x+=dx*s;a.y+=dy*s;a.z+=dz*s;b.x-=dx*s;b.y-=dy*s;b.z-=dz*s}}
+  for(let i=0;i<SN;i++){const r=rib[i],w=.1*(1-i/SN*.5);rp.set([r.x,r.y+w,r.z,r.x+w*.3,r.y-w,r.z+w*.3],i*6)} rg.attributes.position.needsUpdate=true;
+}
+function camera(dt,time){
+  const tall=cam.aspect<.8; let gx,gy,gz,lx,ly,lz;
+  if(mode==='menu'||mode==='end'){const a=calm?.5:time*.05;gx=sin(a)*5+4;gy=6.5+sin(time*.11);gz=9;lx=-3+sin(a)*3;ly=1.5;lz=-26}
+  else{gx=P.x*.62;gy=tall?13.5:10.4;gz=P.z+(tall?13.5:11.4);lx=P.x*.72;ly=0;lz=P.z-(tall?4.4:5);
+    if(intro>.0){const k=ease(clamp(intro/2.8,0,1));gx=mix(gx,-3,k);gy=mix(gy,8.5,k);gz=mix(gz,L.goal[1]+17,k);lx=mix(lx,0,k);ly=mix(ly,2.5,k);lz=mix(lz,L.goal[1]-10,k)}
+    if(P.fall)ly=max(P.y,-7)*.55;}
+  const k=intro>0?1:1-exp(-dt*(mode==='play'?5:2)); if(fade<.05&&mode!=='play'){camP.set(gx,gy,gz);look.set(lx,ly,lz)}
+  camP.x+=(gx-camP.x)*k;camP.y+=(gy-camP.y)*k;camP.z+=(gz-camP.z)*k;look.x+=(lx-look.x)*k;look.y+=(ly-look.y)*k;look.z+=(lz-look.z)*k;
+  shake=max(0,shake-dt);const s=calm?0:shake*.35;cam.position.set(camP.x+(random()-.5)*s,camP.y+(random()-.5)*s,camP.z);cam.lookAt(look);
+}
+let last=0,time=0,slow=.016,fc=0;
+function frame(now){
+  requestAnimationFrame(frame); const raw=(now-last)/1000;last=now;const dt=clamp(raw,.001,.034);
+  if(raw<.4&&!window.__lite){slow=slow*.96+raw*.04;if(++fc>100&&slow>.026&&scale>.45){fc=0;scale*=.78;shaft.uniforms.uSteps.value=max(9,shaft.uniforms.uSteps.value-4);size()}}
+  if(mode!=='pause')tick(dt); render();
+}
+function tick(dt){
+  time+=dt;G.uT.value=time; const slowmo=P.fall&&P.fall<.3?.45:1;
+  world(dt*slowmo,time); if(mode==='play')play(dt*slowmo); figure(dt*slowmo,time); camera(dt,time);
+  if(sayT>0&&(sayT-=dt)<=0)$('say').classList.remove('on');
+  hurt=max(0,hurt-dt*1.3);fade=min(1,fade+dt*1.6); if(win){win+=dt;white=ease(clamp((win-.35)/.8,0,1));if(win>1.4)finish()} else white=max(0,white-dt*1.5);
+  const c=comp.uniforms;c.uHurt.value=max(hurt,P.exp*.8);c.uWhite.value=white;c.uFade.value=mode==='play'&&T<1?max(fade,.0):fade;
+  if(hum&&ac){hum.gain.setTargetAtTime(mode==='play'?P.exp*.09:0,ac.currentTime,.03);humF.frequency.setTargetAtTime(110+P.exp*160,ac.currentTime,.03)}
+}
+$('gl').addEventListener('webglcontextlost',e=>{e.preventDefault();pause(true);$('say').textContent='The graphics card reset. Reload the page to continue.'});
+addEventListener('resize',size);
+const hot=window.claude?.hot, keep=()=>hot?.snapshot?.(()=>({open,steps,falls}));
+function start(d){if(d&&d.open!==undefined)open=clamp(d.open,0,LEVELS.length-1);size();menu();requestAnimationFrame(t=>{last=t;frame(t)})}
+/*TEST*/
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+}
+</script>
+</body>
+</html>
